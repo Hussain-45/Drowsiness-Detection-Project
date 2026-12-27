@@ -35,6 +35,47 @@ All main controls (`Calibrate`, `Mute`, `Reset`, `Graph`) are also clickable but
 
 ---
 
+## How It Works (Architecture Diagram)
+
+```mermaid
+flowchart LR
+    CAM["Webcam Feed\n(cv2.VideoCapture)"] --> PRE["Flip & Resize\n(BGR → RGB)"]
+    PRE --> MP["MediaPipe Face Mesh\n(EAR, Mouth, Pitch, Roll)"]
+    PRE --> YOLO["YOLOv8n Phone Detector\n(every 6 frames, cached)"]
+    PRE --> LANE["Lane Detector\n(optional, config toggle)"]
+
+    MP --> FA["Fatigue Analyzer\n(60s rolling window)"]
+    FA --> FP["Fatigue Predictor"]
+
+    FA --> LOGIC["Alert Logic\n(3s confirm + 5s cooldown)"]
+    FP --> LOGIC
+    YOLO --> LOGIC
+    LANE --> LOGIC
+
+    LOGIC --> UI["Dashboard UI\n(1280×720 Pillow + OpenCV)"]
+    LOGIC --> AUDIO["Alert System\n(pygame Sound + pyttsx3 thread)"]
+    LOGIC --> LOG["CSV Logger\n(logs.csv)"]
+```
+
+### Alert Confirmation & Fatigue State Flow
+
+```mermaid
+flowchart TD
+    S["Frame Metrics\n(EAR, Mouth, Pitch, Roll)"] --> C{"Condition Active?\n(Eyes closed / Yawn / Tilt)"}
+    C -- No --> R["Reset Timer\nUpdate Rolling Window"]
+    C -- Yes --> T["Increment Hold Timer\n(Show Progress Bar)"]
+    T --> D{"Elapsed > 3.0s?"}
+    D -- No --> UI1["Keep Monitoring"]
+    D -- Yes --> CD{"Cooldown > 5.0s?"}
+    CD -- No --> UI2["Show Alert Banner Only"]
+    CD -- Yes --> M{"Muted?"}
+    M -- No --> A["Play Alarm + Speak Alert"]
+    M -- Yes --> L["Log Event to logs.csv"]
+    A --> L
+```
+
+---
+
 ## Project Architecture
 
 | File | Description |
